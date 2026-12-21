@@ -26,6 +26,7 @@ import code.name.monkey.retromusic.db.toSongsEntity
 import code.name.monkey.retromusic.dialogs.RemoveSongFromPlaylistDialog
 import code.name.monkey.retromusic.extensions.matchesQuery
 import code.name.monkey.retromusic.fragments.LibraryViewModel
+import code.name.monkey.retromusic.helper.MusicPlayerRemote
 import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.util.ViewUtil
 import com.h6ah4i.android.widget.advrecyclerview.draggable.DraggableItemAdapter
@@ -45,7 +46,8 @@ class OrderablePlaylistSongAdapter(
     val libraryViewModel: LibraryViewModel by activity.viewModel()
 
     // The whole playlist in its saved order; dataSet only holds the songs being displayed.
-    private var allSongs: MutableList<Song> = dataSet
+    var allSongs: MutableList<Song> = dataSet
+        private set
     private var query = ""
 
     val isFiltering: Boolean
@@ -126,6 +128,15 @@ class OrderablePlaylistSongAdapter(
                 }
             }
             return super.onSongMenuItemClick(item)
+        }
+
+        override fun onClick(v: View?) {
+            if (isInQuickSelectMode) {
+                super.onClick(v)
+            } else {
+                // Always queue the whole playlist, even if only search results are displayed
+                MusicPlayerRemote.openQueue(allSongs, allSongs.indexOf(song), true)
+            }
         }
 
         init {

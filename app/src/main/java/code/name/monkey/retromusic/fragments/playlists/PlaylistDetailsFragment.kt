@@ -130,13 +130,13 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
     private fun setupButtons() {
         binding.playButton.apply {
             setOnClickListener {
-                MusicPlayerRemote.openQueue(playlistSongAdapter.dataSet, 0, true)
+                MusicPlayerRemote.openQueue(playlistSongAdapter.allSongs, 0, true)
             }
             accentColor()
         }
         binding.shuffleButton.apply {
             setOnClickListener {
-                MusicPlayerRemote.openAndShuffleQueue(playlistSongAdapter.dataSet, true)
+                MusicPlayerRemote.openAndShuffleQueue(playlistSongAdapter.allSongs, true)
             }
             elevatedAccentColor()
         }
@@ -257,9 +257,11 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         val isEmpty = playlistSongAdapter.itemCount == 0
         binding.empty.isVisible = isEmpty
         binding.emptyText.isVisible = isEmpty
+        // These play the whole playlist, regardless of the search
+        val canPlay = playlistSongAdapter.allSongs.isNotEmpty()
         listOf(binding.playButton, binding.shuffleButton).forEach { button ->
-            button.isEnabled = !isEmpty
-            button.alpha = if (isEmpty) 0.5f else 1f
+            button.isEnabled = canPlay
+            button.alpha = if (canPlay) 1f else 0.5f
         }
         binding.emptyEmoji.isVisible = !playlistSongAdapter.isFiltering
         binding.emptyText.setText(
