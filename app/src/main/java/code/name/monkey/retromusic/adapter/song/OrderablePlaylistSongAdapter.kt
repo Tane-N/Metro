@@ -138,10 +138,6 @@ class OrderablePlaylistSongAdapter(
                 MusicPlayerRemote.openQueue(allSongs, allSongs.indexOf(song), true)
             }
         }
-
-        init {
-            dragView?.isVisible = true
-        }
     }
 
     override fun onCheckCanStartDrag(holder: ViewHolder, position: Int, x: Int, y: Int): Boolean {

@@ -167,7 +167,7 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
             RecyclerView.AdapterDataObserver() {
             override fun onChanged() {
                 super.onChanged()
-                checkIsEmpty()
+                updateEmptyState()
             }
         })
     }
@@ -251,22 +251,22 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         return PlaylistMenuHelper.handleMenuClick(requireActivity(), playlist, item)
     }
 
-    private fun checkIsEmpty() {
-        // The menu can collapse the search after the view is destroyed
+    private fun updateEmptyState() {
+        // The adapter can still send updates after the view is destroyed
         val binding = _binding ?: return
         val isEmpty = playlistSongAdapter.itemCount == 0
+        val isFiltering = playlistSongAdapter.isFiltering
         binding.empty.isVisible = isEmpty
         binding.emptyText.isVisible = isEmpty
+        binding.emptyEmoji.isVisible = !isFiltering
+        binding.emptyText.setText(if (isFiltering) R.string.no_results else R.string.no_songs)
+
         // These play the whole playlist, regardless of the search
         val canPlay = playlistSongAdapter.allSongs.isNotEmpty()
         listOf(binding.playButton, binding.shuffleButton).forEach { button ->
             button.isEnabled = canPlay
             button.alpha = if (canPlay) 1f else 0.5f
         }
-        binding.emptyEmoji.isVisible = !playlistSongAdapter.isFiltering
-        binding.emptyText.setText(
-            if (playlistSongAdapter.isFiltering) R.string.no_results else R.string.no_songs
-        )
     }
 
     override fun onDestroy() {
@@ -286,7 +286,6 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
 
     override fun onDestroyView() {
         super.onDestroyView()
-        searchBackCallback.isEnabled = false
         searchItem = null
         _binding = null
     }

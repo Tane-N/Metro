@@ -118,9 +118,7 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
 
     private val onBackPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            if (getQueuePanel().state == STATE_EXPANDED) {
-                getQueuePanel().state = STATE_COLLAPSED
-            } else {
+            if (!collapseQueuePanel()) {
                 isEnabled = false
                 requireActivity().onBackPressedDispatcher.onBackPressed()
             }
