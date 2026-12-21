@@ -262,9 +262,6 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
 
     abstract fun toolbarIconColor(): Int
 
-    /** Closes the queue panel inside the player. Returns false if there is no open one. */
-    open fun collapseQueuePanel(): Boolean = false
-
     override fun onServiceConnected() {
         updateIsFavorite()
     }

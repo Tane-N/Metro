@@ -23,7 +23,6 @@ import code.name.monkey.retromusic.extensions.accentColor
 import code.name.monkey.retromusic.extensions.elevatedAccentColor
 import code.name.monkey.retromusic.extensions.surfaceColor
 import code.name.monkey.retromusic.fragments.base.AbsMainActivityFragment
-import code.name.monkey.retromusic.fragments.base.AbsPlayerFragment
 import code.name.monkey.retromusic.glide.RetroGlideExtension.playlistOptions
 import code.name.monkey.retromusic.glide.playlistPreview.PlaylistPreview
 import code.name.monkey.retromusic.helper.MusicPlayerRemote
@@ -32,7 +31,6 @@ import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.util.MusicUtil
 import code.name.monkey.retromusic.util.ThemedFastScroller
 import com.bumptech.glide.Glide
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetBehavior.BottomSheetCallback
 import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
 import com.google.android.material.shape.MaterialShapeDrawable
@@ -60,19 +58,7 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
     private var searchItem: MenuItem? = null
     private val searchBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            val panelState = mainActivity.getBottomSheetBehavior().state
-            if (panelState == BottomSheetBehavior.STATE_COLLAPSED
-                || panelState == BottomSheetBehavior.STATE_HIDDEN
-            ) {
-                searchItem?.collapseActionView()
-                return
-            }
-            // The now playing panel covers the search, so it has to close first
-            val player = mainActivity.supportFragmentManager
-                .findFragmentById(R.id.playerFragmentContainer) as? AbsPlayerFragment
-            if (player?.collapseQueuePanel() != true) {
-                mainActivity.collapsePanel()
-            }
+            searchItem?.collapseActionView()
         }
     }
 
@@ -215,9 +201,13 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
                 searchView.setOnQueryTextListener(queryListener)
+                // The search is also expanded again when the menu is rebuilt (e.g. on shuffle)
+                val isRestoring = viewModel.searchQuery != null
                 updateSearch(viewModel.searchQuery.orEmpty())
-                // Collapse the header to make room for the results
-                _binding?.appBarLayout?.setExpanded(false)
+                if (!isRestoring) {
+                    // Collapse the header to make room for the results
+                    _binding?.appBarLayout?.setExpanded(false)
+                }
                 return true
             }
 
