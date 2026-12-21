@@ -6,6 +6,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.doOnPreDraw
@@ -32,7 +33,9 @@ import code.name.monkey.retromusic.util.MusicUtil
 import code.name.monkey.retromusic.util.ThemedFastScroller
 import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetBehavior.BottomSheetCallback
+import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_COLLAPSED
 import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HIDDEN
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.transition.MaterialArcMotion
 import com.google.android.material.transition.MaterialContainerTransform
@@ -66,6 +69,7 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
 
     private val playerPanelCallback = object : BottomSheetCallback() {
         override fun onStateChanged(bottomSheet: View, newState: Int) {
+            updateSearchFocusability()
             if (newState == STATE_EXPANDED) {
                 wasPlayerExpanded = true
             } else if (wasPlayerExpanded) {
@@ -220,10 +224,28 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         })
 
         viewModel.searchQuery?.let { query ->
+            // Expanding requests the keyboard, and hiding it afterwards can still flash it on
+            // screen. So, block focus while restoring, which happens on every menu rebuild (e.g.
+            // when the player discards an album cover page).
+            searchView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             item.expandActionView()
             searchView.setQuery(query, false)
-            // Don't bring up the keyboard for a restored search
+            // Cancel the keyboard request, which is still waiting for focus
             searchView.clearFocus()
+        }
+        updateSearchFocusability()
+    }
+
+    /** Keeps the search from taking focus, and opening the keyboard, while the player covers it. */
+    private fun updateSearchFocusability() {
+        val searchView = searchItem?.actionView as? SearchView ?: return
+        val panelState = mainActivity.getBottomSheetBehavior().state
+        if (panelState == STATE_COLLAPSED || panelState == STATE_HIDDEN) {
+            searchView.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        } else {
+            searchView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            // Blocking doesn't affect a field that is already focused
+            if (searchView.hasFocus()) searchView.clearFocus()
         }
     }
 
@@ -287,6 +309,7 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         val panelBehavior = mainActivity.getBottomSheetBehavior()
         // The callback only reports changes, so pick up a player that is already open
         wasPlayerExpanded = panelBehavior.state == STATE_EXPANDED
+        updateSearchFocusability()
         panelBehavior.addBottomSheetCallback(playerPanelCallback)
     }
 
