@@ -20,3 +20,9 @@ fun ArrayList<Song>.toMediaSessionQueue(): List<QueueItem> {
         QueueItem(mediaDescription, song.hashCode().toLong())
     }
 }
+
+/** Whether the title, artist or album of this song contains [query], ignoring case. */
+fun Song.matchesQuery(query: String): Boolean =
+    title.contains(query, ignoreCase = true) ||
+            artistName.contains(query, ignoreCase = true) ||
+            albumName.contains(query, ignoreCase = true)

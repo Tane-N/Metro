@@ -196,6 +196,12 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
         }
     }
 
+    override fun collapseQueuePanel(): Boolean {
+        if (getQueuePanel().state != STATE_EXPANDED) return false
+        getQueuePanel().state = STATE_COLLAPSED
+        return true
+    }
+
     private fun getQueuePanel(): BottomSheetBehavior<ConstraintLayout> {
         return from(binding.playerQueueSheet)
     }

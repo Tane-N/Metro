@@ -24,6 +24,9 @@ class PlaylistDetailsViewModel(
     private val realRepository: RealRepository,
     private var playlistId: Long
 ) : ViewModel() {
+    /** Text of the open search, or null when the search is closed. */
+    var searchQuery: String? = null
+
     fun getSongs(): LiveData<List<SongEntity>> =
         realRepository.playlistSongs(playlistId)
 

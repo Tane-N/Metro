@@ -24,6 +24,7 @@ import code.name.monkey.retromusic.db.PlaylistEntity
 import code.name.monkey.retromusic.db.toSongEntity
 import code.name.monkey.retromusic.db.toSongsEntity
 import code.name.monkey.retromusic.dialogs.RemoveSongFromPlaylistDialog
+import code.name.monkey.retromusic.extensions.matchesQuery
 import code.name.monkey.retromusic.fragments.LibraryViewModel
 import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.util.ViewUtil
@@ -43,9 +44,46 @@ class OrderablePlaylistSongAdapter(
 
     val libraryViewModel: LibraryViewModel by activity.viewModel()
 
+    // The whole playlist in its saved order; dataSet only holds the songs being displayed.
+    private var allSongs: MutableList<Song> = dataSet
+    private var query = ""
+
+    val isFiltering: Boolean
+        get() = query.isNotEmpty()
+
     init {
         this.setHasStableIds(true)
         this.setMultiSelectMenuRes(R.menu.menu_playlists_songs_selection)
+    }
+
+    override fun swapDataSet(dataSet: List<Song>) {
+        allSongs = ArrayList(dataSet)
+        showMatchingSongs()
+    }
+
+    /** Shows only the songs matching [newQuery]. Returns whether the query changed. */
+    fun filter(newQuery: String): Boolean {
+        val trimmedQuery = newQuery.trim()
+        if (trimmedQuery == query) return false
+        query = trimmedQuery
+        // Selected songs could be hidden by the new query but still be affected by bulk actions
+        actionMode?.finish()
+        showMatchingSongs()
+        return true
+    }
+
+    private fun showMatchingSongs() {
+        dataSet = if (isFiltering) {
+            allSongs.filterTo(ArrayList()) { it.matchesQuery(query) }
+        } else {
+            allSongs
+        }
+        notifyDataSetChanged()
+    }
+
+    override fun onBindViewHolder(holder: SongAdapter.ViewHolder, position: Int) {
+        super.onBindViewHolder(holder, position)
+        holder.dragView?.isVisible = !isFiltering
     }
 
     override fun getItemId(position: Int): Long {
@@ -96,7 +134,8 @@ class OrderablePlaylistSongAdapter(
     }
 
     override fun onCheckCanStartDrag(holder: ViewHolder, position: Int, x: Int, y: Int): Boolean {
-        if (isInQuickSelectMode) {
+        // Positions in a filtered list don't map to positions in the playlist
+        if (isInQuickSelectMode || isFiltering) {
             return false
         }
         return ViewUtil.hitTest(holder.imageText!!, x, y) || ViewUtil.hitTest(
@@ -128,7 +167,7 @@ class OrderablePlaylistSongAdapter(
 
     fun saveSongs(playlistEntity: PlaylistEntity) {
         activity.lifecycleScope.launch(Dispatchers.IO) {
-            libraryViewModel.insertSongs(dataSet.toSongsEntity(playlistEntity))
+            libraryViewModel.insertSongs(allSongs.toSongsEntity(playlistEntity))
         }
     }
 }

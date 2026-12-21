@@ -6,6 +6,8 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.widget.SearchView
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
@@ -21,6 +23,7 @@ import code.name.monkey.retromusic.extensions.accentColor
 import code.name.monkey.retromusic.extensions.elevatedAccentColor
 import code.name.monkey.retromusic.extensions.surfaceColor
 import code.name.monkey.retromusic.fragments.base.AbsMainActivityFragment
+import code.name.monkey.retromusic.fragments.base.AbsPlayerFragment
 import code.name.monkey.retromusic.glide.RetroGlideExtension.playlistOptions
 import code.name.monkey.retromusic.glide.playlistPreview.PlaylistPreview
 import code.name.monkey.retromusic.helper.MusicPlayerRemote
@@ -29,6 +32,7 @@ import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.util.MusicUtil
 import code.name.monkey.retromusic.util.ThemedFastScroller
 import com.bumptech.glide.Glide
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.transition.MaterialArcMotion
 import com.google.android.material.transition.MaterialContainerTransform
@@ -51,6 +55,25 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
     private lateinit var playlist: PlaylistWithSongs
     private lateinit var playlistSongAdapter: OrderablePlaylistSongAdapter
 
+    private var searchItem: MenuItem? = null
+    private val searchBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val panelState = mainActivity.getBottomSheetBehavior().state
+            if (panelState == BottomSheetBehavior.STATE_COLLAPSED
+                || panelState == BottomSheetBehavior.STATE_HIDDEN
+            ) {
+                searchItem?.collapseActionView()
+                return
+            }
+            // The now playing panel covers the search, so it has to close first
+            val player = mainActivity.supportFragmentManager
+                .findFragmentById(R.id.playerFragmentContainer) as? AbsPlayerFragment
+            if (player?.collapseQueuePanel() != true) {
+                mainActivity.collapsePanel()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedElementEnterTransition = MaterialContainerTransform(requireContext(), true).apply {
@@ -72,6 +95,13 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
 
         setUpRecyclerView()
         setupButtons()
+        // The toolbar's own back handling takes priority over the keyboard and the player, closing
+        // the search before them. searchBackCallback handles back instead.
+        binding.toolbar.setBackInvokedCallbackEnabled(false)
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            searchBackCallback
+        )
         viewModel.getPlaylist().observe(viewLifecycleOwner) { playlistWithSongs ->
             playlist = playlistWithSongs
             Glide.with(this)
@@ -119,6 +149,7 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
             ArrayList(),
             R.layout.item_queue
         )
+        playlistSongAdapter.filter(viewModel.searchQuery.orEmpty())
 
         val dragDropManager = RecyclerViewDragDropManager()
 
@@ -143,15 +174,97 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
 
     override fun onCreateMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.menu_playlist_detail, menu)
+        setupSearch(menu.findItem(R.id.action_search))
+    }
+
+    private fun setupSearch(item: MenuItem) {
+        searchItem = item
+        val searchView = item.actionView as SearchView
+        searchView.queryHint = getString(R.string.action_search)
+        searchView.maxWidth = Int.MAX_VALUE
+        val queryListener = object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String): Boolean = false
+
+            override fun onQueryTextChange(newText: String): Boolean {
+                if (newText.isNotEmpty()) {
+                    updateSearch(newText)
+                } else {
+                    onQueryCleared(item, searchView)
+                }
+                return true
+            }
+        }
+        item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
+            override fun onMenuItemActionExpand(item: MenuItem): Boolean {
+                searchView.setOnQueryTextListener(queryListener)
+                updateSearch(viewModel.searchQuery.orEmpty())
+                // Collapse the header to make room for the results
+                _binding?.appBarLayout?.setExpanded(false)
+                return true
+            }
+
+            override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
+                // Collapsing clears the text, which must not reopen the search
+                searchView.setOnQueryTextListener(null)
+                updateSearch(null)
+                return true
+            }
+        })
+
+        viewModel.searchQuery?.let { query ->
+            item.expandActionView()
+            searchView.setQuery(query, false)
+            // Don't bring up the keyboard for a restored search
+            searchView.clearFocus()
+        }
+    }
+
+    /**
+     * Rebuilding the menu (e.g. on rotation) clears the text of the old search view without
+     * calling the collapse listener. That must not erase the stored query, so wait for a possible
+     * rebuild to finish and only continue if this item is still the one in the menu.
+     */
+    private fun onQueryCleared(item: MenuItem, searchView: SearchView) {
+        val toolbar = _binding?.toolbar ?: return
+        toolbar.post {
+            if (_binding != null
+                && toolbar.menu.findItem(R.id.action_search) === item
+                && item.isActionViewExpanded
+                && searchView.query.isEmpty()
+            ) {
+                updateSearch("")
+            }
+        }
+    }
+
+    private fun updateSearch(query: String?) {
+        viewModel.searchQuery = query
+        searchBackCallback.isEnabled = query != null
+        if (playlistSongAdapter.filter(query.orEmpty())) {
+            _binding?.recyclerView?.scrollToPosition(0)
+        }
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
+        // Expanding the search view is handled by the menu itself
+        if (item.itemId == R.id.action_search) return false
         return PlaylistMenuHelper.handleMenuClick(requireActivity(), playlist, item)
     }
 
     private fun checkIsEmpty() {
-        binding.empty.isVisible = playlistSongAdapter.itemCount == 0
-        binding.emptyText.isVisible = playlistSongAdapter.itemCount == 0
+        // The menu can collapse the search after the view is destroyed
+        val binding = _binding ?: return
+        val isEmpty = playlistSongAdapter.itemCount == 0
+        binding.empty.isVisible = isEmpty
+        binding.emptyText.isVisible = isEmpty
+        listOf(binding.playButton, binding.shuffleButton).forEach { button ->
+            button.isEnabled = !isEmpty
+            button.alpha = if (isEmpty) 0.5f else 1f
+        }
+        binding.emptyEmoji.isVisible = !playlistSongAdapter.isFiltering
+        binding.emptyText.setText(
+            if (playlistSongAdapter.isFiltering) R.string.no_results else R.string.no_songs
+        )
     }
 
     override fun onDestroy() {
@@ -164,22 +277,15 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         super.onPause()
     }
 
-    private fun showEmptyView() {
-        binding.empty.isVisible = true
-        binding.emptyText.isVisible = true
-    }
-
     fun songs(songs: List<Song>) {
         binding.progressIndicator.hide()
-        if (songs.isNotEmpty()) {
-            playlistSongAdapter.swapDataSet(songs)
-        } else {
-            showEmptyView()
-        }
+        playlistSongAdapter.swapDataSet(songs)
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        searchBackCallback.isEnabled = false
+        searchItem = null
         _binding = null
     }
 }

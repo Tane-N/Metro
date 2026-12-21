@@ -359,6 +359,12 @@ class ClassicPlayerFragment : AbsPlayerFragment(R.layout.fragment_classic_player
         linearLayoutManager.scrollToPositionWithOffset(MusicPlayerRemote.position + 1, 0)
     }
 
+    override fun collapseQueuePanel(): Boolean {
+        if (getQueuePanel().state != BottomSheetBehavior.STATE_EXPANDED) return false
+        getQueuePanel().state = BottomSheetBehavior.STATE_COLLAPSED
+        return true
+    }
+
     private fun getQueuePanel(): BottomSheetBehavior<MaterialCardView> {
         return from(binding.playerQueueSheet)
     }
