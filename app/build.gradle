@@ -20,8 +20,23 @@ android {
 
         multiDexEnabled true
     }
+    // Credentials live in ~/.gradle/gradle.properties; without them the release APK is unsigned
+    def hasReleaseKey = project.hasProperty('METRO_STORE_FILE')
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(METRO_STORE_FILE)
+                storePassword METRO_STORE_PASSWORD
+                keyAlias METRO_KEY_ALIAS
+                keyPassword METRO_KEY_PASSWORD
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
             shrinkResources true
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
