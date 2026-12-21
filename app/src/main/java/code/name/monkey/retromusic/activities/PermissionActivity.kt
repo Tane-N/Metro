@@ -95,7 +95,7 @@ class PermissionActivity : AbsMusicServiceActivity() {
         val appName =
             getString(
                 R.string.message_welcome,
-                "<b>Metro</b>"
+                "<b>${getString(R.string.app_name)}</b>"
             )
                 .parseAsHtml()
         binding.appNameText.text = appName
