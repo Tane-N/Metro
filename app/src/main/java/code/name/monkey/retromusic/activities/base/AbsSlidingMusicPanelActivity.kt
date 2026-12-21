@@ -77,6 +77,7 @@ import code.name.monkey.retromusic.fragments.player.tiny.TinyPlayerFragment
 import code.name.monkey.retromusic.fragments.queue.PlayingQueueFragment
 import code.name.monkey.retromusic.helper.MusicPlayerRemote
 import code.name.monkey.retromusic.model.CategoryInfo
+import code.name.monkey.retromusic.util.BottomSheetCloser
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.ViewUtil
 import code.name.monkey.retromusic.util.logD
@@ -102,6 +103,7 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
     private var windowInsets: WindowInsetsCompat? = null
     protected val libraryViewModel by viewModel<LibraryViewModel>()
     private lateinit var bottomSheetBehavior: BottomSheetBehavior<FrameLayout>
+    private lateinit var panelCloser: BottomSheetCloser
     private lateinit var playerFragment: AbsPlayerFragment
     private var miniPlayerFragment: MiniPlayerFragment? = null
     private var nowPlayingScreen: NowPlayingScreen? = null
@@ -117,11 +119,10 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
     private var navigationBarColorAnimator: ValueAnimator? = null
     private val argbEvaluator: ArgbEvaluator = ArgbEvaluator()
 
-    private val onBackPressedCallback = object : OnBackPressedCallback(true) {
+    private val onBackPressedCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            println("Handle back press ${bottomSheetBehavior.state}")
             if (!handleBackPress()) {
-                remove()
+                isEnabled = false
                 onBackPressedDispatcher.onBackPressed()
             }
         }
@@ -143,7 +144,6 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
             }
 
             override fun onStateChanged(bottomSheet: View, newState: Int) {
-                onBackPressedCallback.isEnabled = newState == STATE_EXPANDED
                 when (newState) {
                     STATE_EXPANDED -> {
                         onPanelExpanded()
@@ -202,12 +202,24 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
         }
 
         navigationBarColor = surfaceColor()
+    }
 
-        onBackPressedDispatcher.addCallback(onBackPressedCallback)
+    /**
+     * Back presses go to the most recently added enabled callback, and lifecycle-aware callbacks
+     * (e.g. the one from NavController) are added again each time the activity is started. So, add
+     * ours again whenever the panel is open to close the player before anything beneath it.
+     */
+    private fun updateBackPressedCallback() {
+        onBackPressedCallback.remove()
+        onBackPressedCallback.isEnabled = panelCloser.isOpen
+        if (panelCloser.isOpen) {
+            onBackPressedDispatcher.addCallback(onBackPressedCallback)
+        }
     }
 
     private fun setupBottomSheet() {
         bottomSheetBehavior = from(binding.slidingPanel)
+        panelCloser = BottomSheetCloser(bottomSheetBehavior, ::updateBackPressedCallback)
         bottomSheetBehavior.addBottomSheetCallback(bottomSheetCallbackList)
         bottomSheetBehavior.isHideable = PreferenceUtil.swipeDownToDismiss
         bottomSheetBehavior.significantVelocityThreshold = 300
@@ -223,10 +235,12 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
         if (bottomSheetBehavior.state == STATE_EXPANDED) {
             setMiniPlayerAlphaProgress(1f)
         }
+        updateBackPressedCallback()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        panelCloser.release()
         bottomSheetBehavior.removeBottomSheetCallback(bottomSheetCallbackList)
         PreferenceUtil.unregisterOnSharedPreferenceChangedListener(this)
     }
@@ -294,7 +308,7 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
     }
 
     fun collapsePanel() {
-        bottomSheetBehavior.state = STATE_COLLAPSED
+        panelCloser.close()
     }
 
     fun expandPanel() {
@@ -387,8 +401,10 @@ abstract class AbsSlidingMusicPanelActivity : AbsMusicServiceActivity(),
     }
 
     private fun handleBackPress(): Boolean {
-        if (panelState == STATE_EXPANDED) {
-            collapsePanel()
+        if (panelCloser.isOpen) {
+            if (!playerFragment.collapseQueue()) {
+                collapsePanel()
+            }
             return true
         }
         return false
