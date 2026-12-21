@@ -29,6 +29,8 @@ import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.util.MusicUtil
 import code.name.monkey.retromusic.util.ThemedFastScroller
 import com.bumptech.glide.Glide
+import com.google.android.material.bottomsheet.BottomSheetBehavior.BottomSheetCallback
+import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.transition.MaterialArcMotion
 import com.google.android.material.transition.MaterialContainerTransform
@@ -50,6 +52,22 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
 
     private lateinit var playlist: PlaylistWithSongs
     private lateinit var playlistSongAdapter: OrderablePlaylistSongAdapter
+
+    private var wasPlayerExpanded = false
+
+    private val playerPanelCallback = object : BottomSheetCallback() {
+        override fun onStateChanged(bottomSheet: View, newState: Int) {
+            if (newState == STATE_EXPANDED) {
+                wasPlayerExpanded = true
+            } else if (wasPlayerExpanded) {
+                // Scroll as soon as the player starts closing, while it still covers the list
+                wasPlayerExpanded = false
+                scrollToCurrentSong()
+            }
+        }
+
+        override fun onSlide(bottomSheet: View, slideOffset: Float) {}
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -159,9 +177,28 @@ class PlaylistDetailsFragment : AbsMainActivityFragment(R.layout.fragment_playli
         _binding = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        val panelBehavior = mainActivity.getBottomSheetBehavior()
+        // The callback only reports changes, so pick up a player that is already open
+        wasPlayerExpanded = panelBehavior.state == STATE_EXPANDED
+        panelBehavior.addBottomSheetCallback(playerPanelCallback)
+    }
+
     override fun onPause() {
+        mainActivity.getBottomSheetBehavior().removeBottomSheetCallback(playerPanelCallback)
         playlistSongAdapter.saveSongs(playlist.playlistEntity)
         super.onPause()
+    }
+
+    private fun scrollToCurrentSong() {
+        val binding = _binding ?: return
+        val currentSongId = MusicPlayerRemote.currentSong.id
+        val position = playlistSongAdapter.dataSet.indexOfFirst { it.id == currentSongId }
+        if (position == -1) return
+        binding.appBarLayout.setExpanded(false, false)
+        (binding.recyclerView.layoutManager as LinearLayoutManager)
+            .scrollToPositionWithOffset(position, 0)
     }
 
     private fun showEmptyView() {
