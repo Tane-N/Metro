@@ -21,7 +21,6 @@ import android.graphics.PorterDuff
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.os.Bundle
 import android.view.View
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
@@ -51,6 +50,7 @@ import code.name.monkey.retromusic.helper.MusicProgressViewUpdateHelper
 import code.name.monkey.retromusic.helper.PlayPauseButtonOnClickHandler
 import code.name.monkey.retromusic.service.MusicService
 import code.name.monkey.retromusic.util.MusicUtil
+import code.name.monkey.retromusic.util.BottomSheetCloser
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.color.MediaNotificationProcessor
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -79,6 +79,7 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
     private var recyclerViewTouchActionGuardManager: RecyclerViewTouchActionGuardManager? = null
     private var playingQueueAdapter: PlayingQueueAdapter? = null
     private lateinit var linearLayoutManager: LinearLayoutManager
+    private lateinit var queueCloser: BottomSheetCloser
     private var navBarHeight = 0
 
     private var _binding: FragmentGradientPlayerBinding? = null
@@ -96,7 +97,6 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
         }
 
         override fun onStateChanged(bottomSheet: View, newState: Int) {
-            onBackPressedCallback.isEnabled = newState == STATE_EXPANDED
             when (newState) {
                 STATE_EXPANDED,
                 STATE_DRAGGING,
@@ -116,15 +116,15 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
         }
     }
 
-    private val onBackPressedCallback = object : OnBackPressedCallback(true) {
-        override fun handleOnBackPressed() {
-            if (getQueuePanel().state == STATE_EXPANDED) {
-                getQueuePanel().state = STATE_COLLAPSED
-            } else {
-                isEnabled = false
-                requireActivity().onBackPressedDispatcher.onBackPressed()
-            }
+    override fun collapseQueue(): Boolean {
+        if (_binding == null) return false
+        playingQueueAdapter?.actionMode?.let {
+            it.finish()
+            return true
         }
+        if (!queueCloser.isOpen) return false
+        queueCloser.close()
+        return true
     }
 
     private fun setupFavourite() {
@@ -180,14 +180,11 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
             insets
         }
         binding.playbackControlsFragment.root.drawAboveSystemBars()
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            onBackPressedCallback
-        )
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupSheet() {
+        queueCloser = BottomSheetCloser(getQueuePanel())
         getQueuePanel().addBottomSheetCallback(bottomSheetCallbackList)
         binding.playerQueueSheet.setOnTouchListener { _, _ ->
             mainActivity.getBottomSheetBehavior().isDraggable = false
@@ -529,6 +526,7 @@ class GradientPlayerFragment : AbsPlayerFragment(R.layout.fragment_gradient_play
 
     override fun onDestroyView() {
         super.onDestroyView()
+        queueCloser.release()
         getQueuePanel().removeBottomSheetCallback(bottomSheetCallbackList)
         if (recyclerViewDragDropManager != null) {
             recyclerViewDragDropManager?.release()

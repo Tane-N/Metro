@@ -23,7 +23,6 @@ import android.os.Bundle
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.SeekBar
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.commit
@@ -50,6 +49,7 @@ import code.name.monkey.retromusic.misc.SimpleOnSeekbarChangeListener
 import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.service.MusicService
 import code.name.monkey.retromusic.util.MusicUtil
+import code.name.monkey.retromusic.util.BottomSheetCloser
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.ViewUtil
 import code.name.monkey.retromusic.util.color.MediaNotificationProcessor
@@ -83,6 +83,7 @@ class ClassicPlayerFragment : AbsPlayerFragment(R.layout.fragment_classic_player
     private var recyclerViewTouchActionGuardManager: RecyclerViewTouchActionGuardManager? = null
     private var playingQueueAdapter: PlayingQueueAdapter? = null
     private lateinit var linearLayoutManager: LinearLayoutManager
+    private lateinit var queueCloser: BottomSheetCloser
 
     private val bottomSheetCallbackList = object : BottomSheetBehavior.BottomSheetCallback() {
         override fun onSlide(bottomSheet: View, slideOffset: Float) {
@@ -134,6 +135,7 @@ class ClassicPlayerFragment : AbsPlayerFragment(R.layout.fragment_classic_player
         val coverFragment: PlayerAlbumCoverFragment = whichFragment(R.id.playerAlbumCoverFragment)
         coverFragment.setCallbacks(this)
 
+        queueCloser = BottomSheetCloser(getQueuePanel())
         getQueuePanel().addBottomSheetCallback(bottomSheetCallbackList)
 
         shapeDrawable = MaterialShapeDrawable(
@@ -164,13 +166,17 @@ class ClassicPlayerFragment : AbsPlayerFragment(R.layout.fragment_classic_player
         binding.text.setOnClickListener {
             goToArtist(requireActivity())
         }
-        requireActivity().onBackPressedDispatcher.addCallback(object: OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (getQueuePanel().state == BottomSheetBehavior.STATE_EXPANDED) {
-                    getQueuePanel().state = BottomSheetBehavior.STATE_COLLAPSED
-                }
-            }
-        })
+    }
+
+    override fun collapseQueue(): Boolean {
+        if (_binding == null) return false
+        playingQueueAdapter?.actionMode?.let {
+            it.finish()
+            return true
+        }
+        if (!queueCloser.isOpen) return false
+        queueCloser.close()
+        return true
     }
 
     private fun hideVolumeIfAvailable() {
@@ -186,6 +192,7 @@ class ClassicPlayerFragment : AbsPlayerFragment(R.layout.fragment_classic_player
 
     override fun onDestroyView() {
         super.onDestroyView()
+        queueCloser.release()
         getQueuePanel().removeBottomSheetCallback(bottomSheetCallbackList)
         if (recyclerViewDragDropManager != null) {
             recyclerViewDragDropManager?.release()

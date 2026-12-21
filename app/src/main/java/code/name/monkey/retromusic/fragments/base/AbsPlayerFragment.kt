@@ -83,6 +83,13 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
 
     private var playerAlbumCoverFragment: PlayerAlbumCoverFragment? = null
 
+    /**
+     * Ends the selection in the queue shown inside the player, or else collapses that queue.
+     *
+     * @return true if there was a selection to end or a queue to collapse, false otherwise
+     */
+    open fun collapseQueue(): Boolean = false
+
     override fun onMenuItemClick(
         item: MenuItem,
     ): Boolean {
